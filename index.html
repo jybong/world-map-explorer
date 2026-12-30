@@ -1,0 +1,1353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>World Map Explorer — 195 UN Countries, Flags & Capitals</title>
+  <script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+  <script src="https://cdn.jsdelivr.net/npm/topojson-client@3"></script>
+  <style>
+    :root {
+      --bg: #0b1220;
+      --panel: #111a2e;
+      --panel-2: #17233d;
+      --border: #263659;
+      --text: #e8eefc;
+      --muted: #93a4c7;
+      --accent: #38bdf8;
+      --accent-2: #818cf8;
+      --success: #22c55e;
+      --danger: #ef4444;
+      --warning: #f59e0b;
+      --land: #1e3150;
+      --land-dim: #131f34;
+      --land-hover: #2d4e80;
+      --land-selected: #0ea5e9;
+      --ocean: #08101d;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Top Bar */
+    header {
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      z-index: 20;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .brand h1 {
+      font-size: 1.05rem;
+      font-weight: 700;
+      letter-spacing: 0.2px;
+    }
+    .brand span {
+      font-size: 0.75rem;
+      color: var(--accent);
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-weight: 600;
+    }
+
+    .mode-switch {
+      display: flex;
+      background: var(--bg);
+      padding: 4px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      gap: 4px;
+    }
+    .mode-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 6px 14px;
+      border-radius: 7px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+    .mode-btn.active {
+      background: var(--accent);
+      color: #061322;
+    }
+
+    .continent-bar {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .pill {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .pill:hover { border-color: var(--accent); color: var(--text); }
+    .pill.active {
+      background: rgba(56, 189, 248, 0.18);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    /* Main Workspace */
+    .workspace {
+      flex: 1;
+      display: flex;
+      min-height: 0;
+      position: relative;
+    }
+
+    /* Sidebar */
+    aside {
+      width: 310px;
+      background: var(--panel);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      z-index: 15;
+    }
+    .sidebar-header {
+      padding: 12px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .search-input {
+      width: 100%;
+      padding: 9px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 0.88rem;
+      outline: none;
+    }
+    .search-input:focus { border-color: var(--accent); }
+    .sidebar-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.75rem;
+      color: var(--muted);
+    }
+    .toggle-label {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .country-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 6px;
+    }
+    .country-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background 0.12s ease;
+      border: 1px solid transparent;
+    }
+    .country-item:hover { background: var(--panel-2); }
+    .country-item.active {
+      background: rgba(56, 189, 248, 0.14);
+      border-color: rgba(56, 189, 248, 0.4);
+    }
+    .country-item img {
+      width: 28px;
+      height: 20px;
+      object-fit: cover;
+      border-radius: 3px;
+      border: 1px solid rgba(255,255,255,0.15);
+      flex-shrink: 0;
+    }
+    .country-item-text {
+      min-width: 0;
+      flex: 1;
+    }
+    .country-item-name {
+      font-size: 0.86rem;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .country-item-cap {
+      font-size: 0.74rem;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .tiny-badge {
+      font-size: 0.65rem;
+      color: var(--warning);
+      background: rgba(245, 158, 11, 0.14);
+      padding: 2px 5px;
+      border-radius: 4px;
+      font-weight: 600;
+    }
+
+    /* Map Container */
+    .map-stage {
+      flex: 1;
+      position: relative;
+      background: radial-gradient(circle at 50% 45%, #0f1c33 0%, var(--ocean) 100%);
+      overflow: hidden;
+    }
+    svg#world-map {
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: grab;
+    }
+    svg#world-map:active { cursor: grabbing; }
+
+    .country-path {
+      fill: var(--land);
+      stroke: #0b1322;
+      stroke-width: 0.6px;
+      transition: fill 0.12s ease;
+      cursor: pointer;
+    }
+    .country-path.dimmed { fill: var(--land-dim); opacity: 0.55; }
+    .country-path:hover { fill: var(--land-hover); }
+    .country-path.highlighted { fill: var(--land-selected); }
+    .country-path.quiz-correct { fill: var(--success) !important; }
+    .country-path.quiz-wrong { fill: var(--danger) !important; }
+
+    .micro-dot {
+      fill: var(--warning);
+      stroke: #0b1220;
+      stroke-width: 1.2px;
+      cursor: pointer;
+      transition: fill 0.12s ease;
+    }
+    .micro-dot:hover, .micro-dot.highlighted {
+      fill: var(--accent);
+      stroke: #ffffff;
+    }
+    .micro-dot.dimmed { opacity: 0.25; }
+
+    /* Capital Pin */
+    @keyframes pulseRing {
+      0% { transform: scale(0.7); opacity: 0.9; }
+      100% { transform: scale(2.4); opacity: 0; }
+    }
+    .cap-pulse {
+      fill: none;
+      stroke: #fbbf24;
+      stroke-width: 1.8px;
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: pulseRing 1.5s infinite ease-out;
+    }
+    .cap-dot {
+      fill: #ef4444;
+      stroke: #ffffff;
+      stroke-width: 1.5px;
+    }
+    .cap-label-bg {
+      fill: rgba(11, 18, 32, 0.9);
+      stroke: rgba(251, 191, 36, 0.7);
+      stroke-width: 0.8px;
+    }
+    .cap-label-text {
+      fill: #fef3c7;
+      font-weight: 700;
+      pointer-events: none;
+    }
+
+    /* Floating Info Card */
+    .info-card {
+      position: absolute;
+      top: 16px;
+      right: 16px;
+      width: 300px;
+      background: rgba(17, 26, 46, 0.94);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      box-shadow: 0 12px 32px rgba(0,0,0,0.45);
+      pointer-events: auto;
+      z-index: 12;
+      transition: opacity 0.15s ease, transform 0.15s ease;
+    }
+    .info-card.hidden { opacity: 0; pointer-events: none; transform: translateY(-6px); }
+    .info-top {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+    .info-flag {
+      width: 72px;
+      height: 48px;
+      object-fit: cover;
+      border-radius: 6px;
+      border: 1px solid rgba(255,255,255,0.2);
+      background: #0b1220;
+      flex-shrink: 0;
+    }
+    .info-name { font-size: 1.05rem; font-weight: 700; line-height: 1.2; }
+    .info-continent { font-size: 0.76rem; color: var(--accent); margin-top: 3px; font-weight: 600; }
+    .info-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      background: rgba(8, 16, 29, 0.6);
+      padding: 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(38, 54, 89, 0.6);
+    }
+    .info-field-label { font-size: 0.68rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+    .info-field-val { font-size: 0.86rem; font-weight: 600; margin-top: 2px; }
+    .info-actions {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 10px;
+      font-size: 0.74rem;
+      color: var(--muted);
+    }
+    .btn-sm {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-size: 0.75rem;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    .btn-sm:hover { border-color: var(--accent); color: var(--accent); }
+
+    /* Zoom Controls */
+    .zoom-controls {
+      position: absolute;
+      bottom: 18px;
+      right: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      z-index: 12;
+    }
+    .zoom-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      background: rgba(17, 26, 46, 0.92);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-size: 1.1rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+    }
+    .zoom-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+    /* Quiz Panel */
+    .quiz-panel {
+      position: absolute;
+      top: 16px;
+      left: 16px;
+      width: 360px;
+      max-width: calc(100% - 32px);
+      background: rgba(17, 26, 46, 0.96);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+      box-shadow: 0 14px 36px rgba(0,0,0,0.5);
+      z-index: 14;
+      display: none;
+    }
+    .quiz-panel.visible { display: block; }
+    .quiz-types {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+    .quiz-type-btn {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 6px 8px;
+      border-radius: 8px;
+      font-size: 0.74rem;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: center;
+    }
+    .quiz-type-btn.active {
+      border-color: var(--accent);
+      color: var(--accent);
+      background: rgba(56, 189, 248, 0.14);
+    }
+    .quiz-stats {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-bottom: 12px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+    }
+    .quiz-stats b { color: var(--text); }
+    .quiz-prompt-box {
+      text-align: center;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+    .quiz-prompt-label { font-size: 0.74rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+    .quiz-prompt-main { font-size: 1.18rem; font-weight: 700; margin-top: 6px; }
+    .quiz-prompt-flag {
+      width: 110px;
+      height: 72px;
+      object-fit: cover;
+      border-radius: 6px;
+      border: 1px solid rgba(255,255,255,0.2);
+      margin-top: 8px;
+    }
+    .quiz-options {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .quiz-opt-btn {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 9px 12px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      text-align: left;
+      transition: all 0.14s ease;
+    }
+    .quiz-opt-btn:hover:not(:disabled) { border-color: var(--accent); background: #1e2f52; }
+    .quiz-opt-btn.correct { background: rgba(34,197,94,0.2); border-color: var(--success); color: #bbf7d0; }
+    .quiz-opt-btn.wrong { background: rgba(239,68,68,0.2); border-color: var(--danger); color: #fecaca; }
+    .quiz-opt-btn img { width: 28px; height: 19px; object-fit: cover; border-radius: 3px; }
+
+    .quiz-feedback {
+      min-height: 22px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      text-align: center;
+      margin-bottom: 10px;
+    }
+    .quiz-footer {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .btn-primary {
+      flex: 1;
+      background: var(--accent);
+      color: #061322;
+      border: none;
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-weight: 700;
+      font-size: 0.84rem;
+      cursor: pointer;
+    }
+    .btn-primary:hover { filter: brightness(1.08); }
+
+    .loading-overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(8, 16, 29, 0.9);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      gap: 10px;
+      z-index: 30;
+      font-size: 0.95rem;
+      color: var(--accent);
+    }
+
+    @media (max-width: 820px) {
+      aside { width: 230px; }
+      .info-card { width: 240px; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <h1>🌍 World Map Explorer</h1>
+    <span id="count-badge">195 UN Countries</span>
+  </div>
+
+  <div class="continent-bar" id="continent-bar">
+    <button class="pill active" data-continent="All">All</button>
+    <button class="pill" data-continent="Africa">Africa</button>
+    <button class="pill" data-continent="Asia">Asia</button>
+    <button class="pill" data-continent="Europe">Europe</button>
+    <button class="pill" data-continent="North America">N. America</button>
+    <button class="pill" data-continent="South America">S. America</button>
+    <button class="pill" data-continent="Oceania">Oceania</button>
+  </div>
+
+  <div class="mode-switch">
+    <button class="mode-btn active" id="btn-explore">🧭 Explore</button>
+    <button class="mode-btn" id="btn-quiz">🎯 Quiz Mode</button>
+  </div>
+</header>
+
+<div class="workspace">
+  <aside id="sidebar">
+    <div class="sidebar-header">
+      <input type="text" class="search-input" id="search-input" placeholder="Search country or capital..." />
+      <div class="sidebar-meta">
+        <span id="list-count">195 shown</span>
+        <label class="toggle-label" title="Show enlarged clickable dots for microstates and small island nations">
+          <input type="checkbox" id="toggle-micro" checked />
+          Small nation pins
+        </label>
+      </div>
+    </div>
+    <div class="country-list" id="country-list"></div>
+  </aside>
+
+  <main class="map-stage" id="map-stage">
+    <div class="loading-overlay" id="loading">
+      <div>Loading interactive world map & 195 countries...</div>
+    </div>
+
+    <svg id="world-map"></svg>
+
+    <!-- Explore Info Card -->
+    <div class="info-card hidden" id="info-card">
+      <div class="info-top">
+        <img class="info-flag" id="info-flag" src="" alt="Flag" />
+        <div>
+          <div class="info-name" id="info-name">—</div>
+          <div class="info-continent" id="info-continent">—</div>
+        </div>
+      </div>
+      <div class="info-grid">
+        <div>
+          <div class="info-field-label">Capital City</div>
+          <div class="info-field-val" id="info-capital">—</div>
+        </div>
+        <div>
+          <div class="info-field-label">Capital Coords</div>
+          <div class="info-field-val" id="info-coords">—</div>
+        </div>
+      </div>
+      <div class="info-actions">
+        <span id="info-lock-hint">Hover to preview · Click to pin</span>
+        <button class="btn-sm" id="btn-zoom-country">Zoom In</button>
+      </div>
+    </div>
+
+    <!-- Quiz Panel -->
+    <div class="quiz-panel" id="quiz-panel">
+      <div class="quiz-types">
+        <button class="quiz-type-btn active" data-qtype="country-map">Country → Map</button>
+        <button class="quiz-type-btn" data-qtype="flag-map">Flag → Map</button>
+        <button class="quiz-type-btn" data-qtype="capital-mc">Capital → Country</button>
+        <button class="quiz-type-btn" data-qtype="flag-mc">Flag → Capital</button>
+      </div>
+      <div class="quiz-stats">
+        <span>Score: <b id="q-score">0</b> / <b id="q-total">0</b></span>
+        <span>Streak: <b id="q-streak">0</b> 🔥</span>
+      </div>
+      <div class="quiz-prompt-box" id="quiz-prompt-box"></div>
+      <div class="quiz-options" id="quiz-options"></div>
+      <div class="quiz-feedback" id="quiz-feedback"></div>
+      <div class="quiz-footer">
+        <button class="btn-sm" id="btn-hint">Show Hint</button>
+        <button class="btn-primary" id="btn-next-q">Next Question →</button>
+      </div>
+    </div>
+
+    <!-- Zoom Controls -->
+    <div class="zoom-controls">
+      <button class="zoom-btn" id="zoom-in" title="Zoom In">+</button>
+      <button class="zoom-btn" id="zoom-out" title="Zoom Out">−</button>
+      <button class="zoom-btn" id="zoom-reset" title="Reset View">⌂</button>
+    </div>
+  </main>
+</div>
+
+<script>
+// Complete dataset of all 195 UN-recognized countries (193 Member States + Vatican City & Palestine)
+// Format: [isoNumeric3, isoAlpha2, name, capital, lat, lon, continent, isTiny]
+const RAW_COUNTRIES = [
+  // AFRICA (54)
+  ["012","dz","Algeria","Algiers",36.753,3.059,"Africa",false],
+  ["024","ao","Angola","Luanda",-8.839,13.289,"Africa",false],
+  ["204","bj","Benin","Porto-Novo",6.497,2.629,"Africa",false],
+  ["072","bw","Botswana","Gaborone",-24.628,25.923,"Africa",false],
+  ["854","bf","Burkina Faso","Ouagadougou",12.371,-1.520,"Africa",false],
+  ["108","bi","Burundi","Gitega",-3.427,29.931,"Africa",true],
+  ["132","cv","Cabo Verde","Praia",14.918,-23.509,"Africa",true],
+  ["120","cm","Cameroon","Yaoundé",3.848,11.502,"Africa",false],
+  ["140","cf","Central African Republic","Bangui",4.395,18.558,"Africa",false],
+  ["148","td","Chad","N'Djamena",12.135,15.056,"Africa",false],
+  ["174","km","Comoros","Moroni",-11.717,43.247,"Africa",true],
+  ["178","cg","Congo","Brazzaville",-4.263,15.243,"Africa",false],
+  ["180","cd","DR Congo","Kinshasa",-4.442,15.266,"Africa",false],
+  ["384","ci","Côte d'Ivoire","Yamoussoukro",6.828,-5.289,"Africa",false],
+  ["262","dj","Djibouti","Djibouti",11.588,43.145,"Africa",true],
+  ["818","eg","Egypt","Cairo",30.044,31.236,"Africa",false],
+  ["226","gq","Equatorial Guinea","Malabo",3.750,8.783,"Africa",true],
+  ["232","er","Eritrea","Asmara",15.323,38.925,"Africa",false],
+  ["748","sz","Eswatini","Mbabane",-26.305,31.137,"Africa",true],
+  ["231","et","Ethiopia","Addis Ababa",9.032,38.747,"Africa",false],
+  ["266","ga","Gabon","Libreville",0.416,9.467,"Africa",false],
+  ["270","gm","Gambia","Banjul",13.455,-16.579,"Africa",true],
+  ["288","gh","Ghana","Accra",5.604,-0.187,"Africa",false],
+  ["324","gn","Guinea","Conakry",9.641,-13.578,"Africa",false],
+  ["624","gw","Guinea-Bissau","Bissau",11.864,-15.598,"Africa",true],
+  ["404","ke","Kenya","Nairobi",-1.292,36.822,"Africa",false],
+  ["426","ls","Lesotho","Maseru",-29.317,27.483,"Africa",true],
+  ["430","lr","Liberia","Monrovia",6.316,-10.807,"Africa",false],
+  ["434","ly","Libya","Tripoli",32.887,13.191,"Africa",false],
+  ["450","mg","Madagascar","Antananarivo",-18.879,47.508,"Africa",false],
+  ["454","mw","Malawi","Lilongwe",-13.963,33.774,"Africa",false],
+  ["466","ml","Mali","Bamako",12.639,-8.003,"Africa",false],
+  ["478","mr","Mauritania","Nouakchott",18.074,-15.958,"Africa",false],
+  ["480","mu","Mauritius","Port Louis",-20.161,57.501,"Africa",true],
+  ["504","ma","Morocco","Rabat",34.021,-6.842,"Africa",false],
+  ["508","mz","Mozambique","Maputo",-25.969,32.573,"Africa",false],
+  ["516","na","Namibia","Windhoek",-22.561,17.066,"Africa",false],
+  ["562","ne","Niger","Niamey",13.512,2.125,"Africa",false],
+  ["566","ng","Nigeria","Abuja",9.077,7.399,"Africa",false],
+  ["646","rw","Rwanda","Kigali",-1.944,30.062,"Africa",true],
+  ["678","st","São Tomé and Príncipe","São Tomé",0.336,6.727,"Africa",true],
+  ["686","sn","Senegal","Dakar",14.717,-17.468,"Africa",false],
+  ["690","sc","Seychelles","Victoria",-4.619,55.451,"Africa",true],
+  ["694","sl","Sierra Leone","Freetown",8.466,-13.232,"Africa",false],
+  ["706","so","Somalia","Mogadishu",2.047,45.318,"Africa",false],
+  ["710","za","South Africa","Pretoria",-25.748,28.229,"Africa",false],
+  ["728","ss","South Sudan","Juba",4.859,31.571,"Africa",false],
+  ["729","sd","Sudan","Khartoum",15.501,32.560,"Africa",false],
+  ["834","tz","Tanzania","Dodoma",-6.163,35.752,"Africa",false],
+  ["768","tg","Togo","Lomé",6.132,1.223,"Africa",false],
+  ["788","tn","Tunisia","Tunis",36.807,10.182,"Africa",false],
+  ["800","ug","Uganda","Kampala",0.348,32.583,"Africa",false],
+  ["894","zm","Zambia","Lusaka",-15.388,28.323,"Africa",false],
+  ["716","zw","Zimbabwe","Harare",-17.825,31.034,"Africa",false],
+
+  // ASIA (48)
+  ["004","af","Afghanistan","Kabul",34.555,69.208,"Asia",false],
+  ["051","am","Armenia","Yerevan",40.187,44.515,"Asia",true],
+  ["031","az","Azerbaijan","Baku",40.409,49.867,"Asia",false],
+  ["048","bh","Bahrain","Manama",26.229,50.586,"Asia",true],
+  ["050","bd","Bangladesh","Dhaka",23.810,90.413,"Asia",false],
+  ["064","bt","Bhutan","Thimphu",27.473,89.639,"Asia",true],
+  ["096","bn","Brunei","Bandar Seri Begawan",4.903,114.940,"Asia",true],
+  ["116","kh","Cambodia","Phnom Penh",11.556,104.928,"Asia",false],
+  ["156","cn","China","Beijing",39.904,116.407,"Asia",false],
+  ["196","cy","Cyprus","Nicosia",35.186,33.382,"Asia",true],
+  ["268","ge","Georgia","Tbilisi",41.715,44.827,"Asia",false],
+  ["356","in","India","New Delhi",28.614,77.209,"Asia",false],
+  ["360","id","Indonesia","Jakarta",-6.209,106.846,"Asia",false],
+  ["364","ir","Iran","Tehran",35.689,51.389,"Asia",false],
+  ["368","iq","Iraq","Baghdad",33.315,44.366,"Asia",false],
+  ["376","il","Israel","Jerusalem",31.768,35.214,"Asia",true],
+  ["392","jp","Japan","Tokyo",35.676,139.650,"Asia",false],
+  ["400","jo","Jordan","Amman",31.945,35.928,"Asia",false],
+  ["398","kz","Kazakhstan","Astana",51.169,71.449,"Asia",false],
+  ["414","kw","Kuwait","Kuwait City",29.376,47.977,"Asia",true],
+  ["417","kg","Kyrgyzstan","Bishkek",42.875,74.569,"Asia",false],
+  ["418","la","Laos","Vientiane",17.976,102.633,"Asia",false],
+  ["422","lb","Lebanon","Beirut",33.894,35.502,"Asia",true],
+  ["458","my","Malaysia","Kuala Lumpur",3.139,101.687,"Asia",false],
+  ["462","mv","Maldives","Malé",4.175,73.509,"Asia",true],
+  ["496","mn","Mongolia","Ulaanbaatar",47.886,106.906,"Asia",false],
+  ["104","mm","Myanmar","Naypyidaw",19.763,96.079,"Asia",false],
+  ["524","np","Nepal","Kathmandu",27.717,85.324,"Asia",false],
+  ["408","kp","North Korea","Pyongyang",39.039,125.763,"Asia",false],
+  ["512","om","Oman","Muscat",23.588,58.383,"Asia",false],
+  ["586","pk","Pakistan","Islamabad",33.684,73.048,"Asia",false],
+  ["275","ps","Palestine","Ramallah / East Jerusalem",31.903,35.203,"Asia",true],
+  ["608","ph","Philippines","Manila",14.599,120.984,"Asia",false],
+  ["634","qa","Qatar","Doha",25.285,51.531,"Asia",true],
+  ["682","sa","Saudi Arabia","Riyadh",24.714,46.675,"Asia",false],
+  ["702","sg","Singapore","Singapore",1.352,103.820,"Asia",true],
+  ["410","kr","South Korea","Seoul",37.567,126.978,"Asia",false],
+  ["144","lk","Sri Lanka","Sri Jayawardenepura Kotte",6.894,79.903,"Asia",false],
+  ["760","sy","Syria","Damascus",33.514,36.277,"Asia",false],
+  ["762","tj","Tajikistan","Dushanbe",38.560,68.787,"Asia",false],
+  ["764","th","Thailand","Bangkok",13.756,100.502,"Asia",false],
+  ["626","tl","Timor-Leste","Dili",-8.557,125.560,"Asia",true],
+  ["792","tr","Turkey","Ankara",39.933,32.860,"Asia",false],
+  ["795","tm","Turkmenistan","Ashgabat",37.960,58.326,"Asia",false],
+  ["784","ae","United Arab Emirates","Abu Dhabi",24.454,54.377,"Asia",false],
+  ["860","uz","Uzbekistan","Tashkent",41.299,69.240,"Asia",false],
+  ["704","vn","Vietnam","Hanoi",21.029,105.854,"Asia",false],
+  ["887","ye","Yemen","Sana'a",15.369,44.191,"Asia",false],
+
+  // EUROPE (44)
+  ["008","al","Albania","Tirana",41.328,19.819,"Europe",false],
+  ["020","ad","Andorra","Andorra la Vella",42.506,1.522,"Europe",true],
+  ["040","at","Austria","Vienna",48.208,16.374,"Europe",false],
+  ["112","by","Belarus","Minsk",53.901,27.559,"Europe",false],
+  ["056","be","Belgium","Brussels",50.850,4.352,"Europe",false],
+  ["070","ba","Bosnia and Herzegovina","Sarajevo",43.856,18.413,"Europe",false],
+  ["100","bg","Bulgaria","Sofia",42.698,23.322,"Europe",false],
+  ["191","hr","Croatia","Zagreb",45.815,15.982,"Europe",false],
+  ["203","cz","Czechia","Prague",50.076,14.438,"Europe",false],
+  ["208","dk","Denmark","Copenhagen",55.676,12.568,"Europe",false],
+  ["233","ee","Estonia","Tallinn",59.437,24.754,"Europe",false],
+  ["246","fi","Finland","Helsinki",60.170,24.938,"Europe",false],
+  ["250","fr","France","Paris",48.857,2.352,"Europe",false],
+  ["276","de","Germany","Berlin",52.520,13.405,"Europe",false],
+  ["300","gr","Greece","Athens",37.984,23.728,"Europe",false],
+  ["348","hu","Hungary","Budapest",47.498,19.040,"Europe",false],
+  ["352","is","Iceland","Reykjavík",64.147,-21.943,"Europe",false],
+  ["372","ie","Ireland","Dublin",53.350,-6.260,"Europe",false],
+  ["380","it","Italy","Rome",41.903,12.496,"Europe",false],
+  ["428","lv","Latvia","Riga",56.949,24.105,"Europe",false],
+  ["438","li","Liechtenstein","Vaduz",47.141,9.521,"Europe",true],
+  ["440","lt","Lithuania","Vilnius",54.687,25.280,"Europe",false],
+  ["442","lu","Luxembourg","Luxembourg",49.612,6.132,"Europe",true],
+  ["470","mt","Malta","Valletta",35.899,14.515,"Europe",true],
+  ["498","md","Moldova","Chișinău",47.010,28.864,"Europe",false],
+  ["492","mc","Monaco","Monaco",43.738,7.425,"Europe",true],
+  ["499","me","Montenegro","Podgorica",42.430,19.259,"Europe",true],
+  ["528","nl","Netherlands","Amsterdam",52.368,4.904,"Europe",false],
+  ["807","mk","North Macedonia","Skopje",41.998,21.425,"Europe",false],
+  ["578","no","Norway","Oslo",59.914,10.752,"Europe",false],
+  ["616","pl","Poland","Warsaw",52.230,21.012,"Europe",false],
+  ["620","pt","Portugal","Lisbon",38.722,-9.139,"Europe",false],
+  ["642","ro","Romania","Bucharest",44.427,26.103,"Europe",false],
+  ["643","ru","Russia","Moscow",55.756,37.617,"Europe",false],
+  ["674","sm","San Marino","San Marino",43.942,12.458,"Europe",true],
+  ["688","rs","Serbia","Belgrade",44.787,20.449,"Europe",false],
+  ["703","sk","Slovakia","Bratislava",48.149,17.108,"Europe",false],
+  ["705","si","Slovenia","Ljubljana",46.057,14.506,"Europe",false],
+  ["724","es","Spain","Madrid",40.417,-3.704,"Europe",false],
+  ["752","se","Sweden","Stockholm",59.329,18.069,"Europe",false],
+  ["756","ch","Switzerland","Bern",46.948,7.447,"Europe",false],
+  ["804","ua","Ukraine","Kyiv",50.450,30.523,"Europe",false],
+  ["826","gb","United Kingdom","London",51.507,-0.128,"Europe",false],
+  ["336","va","Vatican City","Vatican City",41.903,12.453,"Europe",true],
+
+  // NORTH AMERICA (23)
+  ["028","ag","Antigua and Barbuda","St. John's",17.127,-61.847,"North America",true],
+  ["044","bs","Bahamas","Nassau",25.044,-77.355,"North America",true],
+  ["052","bb","Barbados","Bridgetown",13.113,-59.599,"North America",true],
+  ["084","bz","Belize","Belmopan",17.251,-88.759,"North America",true],
+  ["124","ca","Canada","Ottawa",45.422,-75.697,"North America",false],
+  ["188","cr","Costa Rica","San José",9.928,-84.091,"North America",false],
+  ["192","cu","Cuba","Havana",23.114,-82.367,"North America",false],
+  ["212","dm","Dominica","Roseau",15.309,-61.379,"North America",true],
+  ["214","do","Dominican Republic","Santo Domingo",18.486,-69.931,"North America",false],
+  ["222","sv","El Salvador","San Salvador",13.693,-89.218,"North America",true],
+  ["308","gd","Grenada","St. George's",12.056,-61.749,"North America",true],
+  ["320","gt","Guatemala","Guatemala City",14.635,-90.507,"North America",false],
+  ["332","ht","Haiti","Port-au-Prince",18.594,-72.307,"North America",false],
+  ["340","hn","Honduras","Tegucigalpa",14.072,-87.192,"North America",false],
+  ["388","jm","Jamaica","Kingston",18.018,-76.810,"North America",true],
+  ["484","mx","Mexico","Mexico City",19.433,-99.133,"North America",false],
+  ["558","ni","Nicaragua","Managua",12.115,-86.236,"North America",false],
+  ["591","pa","Panama","Panama City",8.982,-79.520,"North America",false],
+  ["659","kn","Saint Kitts and Nevis","Basseterre",17.303,-62.718,"North America",true],
+  ["662","lc","Saint Lucia","Castries",14.010,-60.988,"North America",true],
+  ["670","vc","Saint Vincent and the Grenadines","Kingstown",13.158,-61.225,"North America",true],
+  ["780","tt","Trinidad and Tobago","Port of Spain",10.655,-61.502,"North America",true],
+  ["840","us","United States","Washington, D.C.",38.907,-77.037,"North America",false],
+
+  // SOUTH AMERICA (12)
+  ["032","ar","Argentina","Buenos Aires",-34.604,-58.382,"South America",false],
+  ["068","bo","Bolivia","Sucre / La Paz",-19.019,-65.262,"South America",false],
+  ["076","br","Brazil","Brasília",-15.798,-47.892,"South America",false],
+  ["152","cl","Chile","Santiago",-33.449,-70.669,"South America",false],
+  ["170","co","Colombia","Bogotá",4.711,-74.072,"South America",false],
+  ["218","ec","Ecuador","Quito",-0.181,-78.468,"South America",false],
+  ["328","gy","Guyana","Georgetown",6.801,-58.155,"South America",false],
+  ["600","py","Paraguay","Asunción",-25.264,-57.576,"South America",false],
+  ["604","pe","Peru","Lima",-12.046,-77.043,"South America",false],
+  ["740","sr","Suriname","Paramaribo",5.852,-55.204,"South America",false],
+  ["858","uy","Uruguay","Montevideo",-34.901,-56.165,"South America",false],
+  ["862","ve","Venezuela","Caracas",10.481,-66.904,"South America",false],
+
+  // OCEANIA (14)
+  ["036","au","Australia","Canberra",-35.281,149.130,"Oceania",false],
+  ["242","fj","Fiji","Suva",-18.142,178.442,"Oceania",true],
+  ["296","ki","Kiribati","South Tarawa",1.329,172.979,"Oceania",true],
+  ["584","mh","Marshall Islands","Majuro",7.090,171.380,"Oceania",true],
+  ["583","fm","Micronesia","Palikir",6.925,158.161,"Oceania",true],
+  ["520","nr","Nauru","Yaren",-0.548,166.921,"Oceania",true],
+  ["554","nz","New Zealand","Wellington",-41.287,174.776,"Oceania",false],
+  ["585","pw","Palau","Ngerulmud",7.501,134.624,"Oceania",true],
+  ["598","pg","Papua New Guinea","Port Moresby",-9.444,147.180,"Oceania",false],
+  ["882","ws","Samoa","Apia",-13.833,-171.767,"Oceania",true],
+  ["090","sb","Solomon Islands","Honiara",-9.446,159.973,"Oceania",true],
+  ["776","to","Tonga","Nukuʻalofa",-21.139,-175.205,"Oceania",true],
+  ["798","tv","Tuvalu","Funafuti",-8.521,179.196,"Oceania",true],
+  ["548","vu","Vanuatu","Port Vila",-17.733,168.327,"Oceania",true]
+];
+
+const COUNTRIES = RAW_COUNTRIES.map(c => ({
+  id: c[0],
+  code: c[1],
+  name: c[2],
+  capital: c[3],
+  lat: c[4],
+  lon: c[5],
+  continent: c[6],
+  tiny: c[7],
+  flag: `https://flagcdn.com/${c[1]}.svg`
+})).sort((a, b) => a.name.localeCompare(b.name));
+
+const COUNTRY_BY_ID = new Map(COUNTRIES.map(c => [c.id, c]));
+
+// Continent zoom presets [lon, lat, scaleMultiplier]
+const CONTINENT_VIEWS = {
+  "All": [15, 18, 1],
+  "Africa": [20, 2, 2.3],
+  "Asia": [95, 30, 2.1],
+  "Europe": [18, 53, 3.6],
+  "North America": [-95, 38, 2.2],
+  "South America": [-60, -18, 2.4],
+  "Oceania": [145, -18, 2.6]
+};
+
+// App State
+let appMode = "explore"; // "explore" | "quiz"
+let activeContinent = "All";
+let searchQuery = "";
+let lockedCountry = null;
+let currentZoomK = 1;
+
+// Quiz State
+let quizType = "country-map"; // "country-map" | "flag-map" | "capital-mc" | "flag-mc"
+let quizScore = 0;
+let quizTotal = 0;
+let quizStreak = 0;
+let quizTarget = null;
+let quizAnswered = false;
+
+// D3 Map Setup
+const stage = document.getElementById("map-stage");
+const svg = d3.select("#world-map");
+const gRoot = svg.append("g");
+const gLand = gRoot.append("g");
+const gMicro = gRoot.append("g");
+const gPin = gRoot.append("g").style("pointer-events", "none");
+
+let width = stage.clientWidth;
+let height = stage.clientHeight;
+
+const projection = d3.geoNaturalEarth1()
+  .scale(width / 5.6)
+  .translate([width / 2, height / 1.92]);
+
+const pathGen = d3.geoPath(projection);
+
+const zoom = d3.zoom()
+  .scaleExtent([1, 18])
+  .on("zoom", (event) => {
+    gRoot.attr("transform", event.transform);
+    currentZoomK = event.transform.k;
+    rescaleOverlays();
+  });
+
+svg.call(zoom);
+
+function rescaleOverlays() {
+  const k = currentZoomK;
+  gLand.selectAll(".country-path").style("stroke-width", `${0.6 / Math.pow(k, 0.7)}px`);
+  gMicro.selectAll(".micro-dot")
+    .attr("r", 4.5 / Math.pow(k, 0.72))
+    .style("stroke-width", `${1.2 / Math.pow(k, 0.72)}px`);
+
+  // Keep capital pin crisp at any zoom level
+  gPin.select(".cap-dot")
+    .attr("r", 4.2 / Math.pow(k, 0.75))
+    .style("stroke-width", `${1.4 / Math.pow(k, 0.75)}px`);
+  gPin.select(".cap-pulse")
+    .attr("r", 6 / Math.pow(k, 0.75))
+    .style("stroke-width", `${1.5 / Math.pow(k, 0.75)}px`);
+
+  const labelGroup = gPin.select(".cap-label-group");
+  if (!labelGroup.empty()) {
+    const s = 1 / Math.pow(k, 0.78);
+    labelGroup.attr("transform", `translate(0, ${-10 * s}) scale(${s})`);
+  }
+}
+
+// Load World Atlas TopoJSON (50m resolution for sharper borders & islands)
+d3.json("https://cdn.jsdelivr.net/npm/world-atlas@2/countries-50m.json")
+  .then(world => {
+    const features = topojson.feature(world, world.objects.countries).features;
+
+    // Render country polygons
+    gLand.selectAll("path")
+      .data(features)
+      .join("path")
+      .attr("class", "country-path")
+      .attr("d", pathGen)
+      .attr("data-id", d => String(d.id).padStart(3, "0"))
+      .on("mouseenter", (event, d) => {
+        const c = COUNTRY_BY_ID.get(String(d.id).padStart(3, "0"));
+        if (c && appMode === "explore" && !lockedCountry) showCountryPreview(c);
+      })
+      .on("mouseleave", () => {
+        if (appMode === "explore" && !lockedCountry) hideCountryPreview();
+      })
+      .on("click", (event, d) => {
+        event.stopPropagation();
+        const c = COUNTRY_BY_ID.get(String(d.id).padStart(3, "0"));
+        if (!c) return;
+        handleCountryClick(c);
+      });
+
+    // Render enlarged clickable markers for tiny / microstate nations
+    const tinyCountries = COUNTRIES.filter(c => c.tiny);
+    gMicro.selectAll("circle")
+      .data(tinyCountries)
+      .join("circle")
+      .attr("class", "micro-dot")
+      .attr("data-id", d => d.id)
+      .attr("cx", d => projection([d.lon, d.lat])[0])
+      .attr("cy", d => projection([d.lon, d.lat])[1])
+      .attr("r", 4.5)
+      .on("mouseenter", (event, d) => {
+        if (appMode === "explore" && !lockedCountry) showCountryPreview(d);
+      })
+      .on("mouseleave", () => {
+        if (appMode === "explore" && !lockedCountry) hideCountryPreview();
+      })
+      .on("click", (event, d) => {
+        event.stopPropagation();
+        handleCountryClick(d);
+      });
+
+    // Click ocean to unlock pinned card
+    svg.on("click", () => {
+      if (appMode === "explore" && lockedCountry) {
+        lockedCountry = null;
+        hideCountryPreview();
+        renderSidebar();
+      }
+    });
+
+    document.getElementById("loading").style.display = "none";
+    renderSidebar();
+    applyContinentFilter();
+  })
+  .catch(err => {
+    document.getElementById("loading").innerHTML =
+      `<div style="color:#ef4444; text-align:center; padding:20px;">
+        Failed to load map geometry.<br/>Please check your internet connection and reload the page.
+      </div>`;
+    console.error(err);
+  });
+
+// --- Capital Pin & Info Card ---
+function showCapitalPin(country, hideName = false) {
+  gPin.selectAll("*").remove();
+  const pt = projection([country.lon, country.lat]);
+  if (!pt) return;
+  const [x, y] = pt;
+
+  const pinG = gPin.append("g").attr("transform", `translate(${x}, ${y})`);
+  pinG.append("circle").attr("class", "cap-pulse").attr("r", 6);
+  pinG.append("circle").attr("class", "cap-dot").attr("r", 4.2);
+
+  if (!hideName) {
+    const labelText = `★ ${country.capital}`;
+    const labelG = pinG.append("g").attr("class", "cap-label-group");
+    const txt = labelG.append("text")
+      .attr("class", "cap-label-text")
+      .attr("text-anchor", "middle")
+      .attr("font-size", "11px")
+      .attr("y", -5)
+      .text(labelText);
+
+    const bbox = txt.node().getBBox();
+    labelG.insert("rect", "text")
+      .attr("class", "cap-label-bg")
+      .attr("x", bbox.x - 6)
+      .attr("y", bbox.y - 3)
+      .attr("width", bbox.width + 12)
+      .attr("height", bbox.height + 6)
+      .attr("rx", 4);
+  }
+  rescaleOverlays();
+}
+
+function showCountryPreview(country) {
+  gLand.selectAll(".country-path").classed("highlighted", d => String(d.id).padStart(3, "0") === country.id);
+  gMicro.selectAll(".micro-dot").classed("highlighted", d => d.id === country.id);
+
+  showCapitalPin(country, false);
+
+  const card = document.getElementById("info-card");
+  document.getElementById("info-flag").src = country.flag;
+  document.getElementById("info-flag").alt = `Flag of ${country.name}`;
+  document.getElementById("info-name").textContent = country.name;
+  document.getElementById("info-continent").textContent = country.continent + (country.tiny ? " · Small Nation / Microstate" : "");
+  document.getElementById("info-capital").textContent = country.capital;
+
+  const ns = country.lat >= 0 ? "N" : "S";
+  const ew = country.lon >= 0 ? "E" : "W";
+  document.getElementById("info-coords").textContent = `${Math.abs(country.lat).toFixed(2)}°${ns}, ${Math.abs(country.lon).toFixed(2)}°${ew}`;
+  document.getElementById("info-lock-hint").textContent = lockedCountry && lockedCountry.id === country.id
+    ? "Pinned · Click ocean to clear"
+    : "Hover to preview · Click to pin";
+
+  document.getElementById("btn-zoom-country").onclick = () => zoomToPoint(country.lon, country.lat, country.tiny ? 8 : 4.5);
+  card.classList.remove("hidden");
+}
+
+function hideCountryPreview() {
+  gLand.selectAll(".country-path").classed("highlighted", false);
+  gMicro.selectAll(".micro-dot").classed("highlighted", false);
+  gPin.selectAll("*").remove();
+  document.getElementById("info-card").classList.add("hidden");
+}
+
+function handleCountryClick(country) {
+  if (appMode === "explore") {
+    lockedCountry = country;
+    showCountryPreview(country);
+    renderSidebar();
+  } else if (appMode === "quiz" && (quizType === "country-map" || quizType === "flag-map")) {
+    evaluateMapQuizAnswer(country);
+  }
+}
+
+// --- Smooth Zoom Helpers ---
+function zoomToPoint(lon, lat, scale = 4) {
+  const [x, y] = projection([lon, lat]);
+  const transform = d3.zoomIdentity
+    .translate(width / 2, height / 2)
+    .scale(scale)
+    .translate(-x, -y);
+  svg.transition().duration(650).call(zoom.transform, transform);
+}
+
+function resetView() {
+  const [lon, lat, scale] = CONTINENT_VIEWS[activeContinent] || CONTINENT_VIEWS["All"];
+  if (activeContinent === "All") {
+    svg.transition().duration(600).call(zoom.transform, d3.zoomIdentity);
+  } else {
+    zoomToPoint(lon, lat, scale);
+  }
+}
+
+document.getElementById("zoom-in").addEventListener("click", () => svg.transition().duration(250).call(zoom.scaleBy, 1.6));
+document.getElementById("zoom-out").addEventListener("click", () => svg.transition().duration(250).call(zoom.scaleBy, 0.625));
+document.getElementById("zoom-reset").addEventListener("click", resetView);
+
+// --- Continent Filtering & Sidebar ---
+function getFilteredCountries() {
+  const q = searchQuery.trim().toLowerCase();
+  return COUNTRIES.filter(c => {
+    const matchContinent = activeContinent === "All" || c.continent === activeContinent;
+    const matchSearch = !q || c.name.toLowerCase().includes(q) || c.capital.toLowerCase().includes(q);
+    return matchContinent && matchSearch;
+  });
+}
+
+function applyContinentFilter() {
+  gLand.selectAll(".country-path").classed("dimmed", d => {
+    if (activeContinent === "All") return false;
+    const c = COUNTRY_BY_ID.get(String(d.id).padStart(3, "0"));
+    return !c || c.continent !== activeContinent;
+  });
+  gMicro.selectAll(".micro-dot").classed("dimmed", d => {
+    if (activeContinent === "All") return false;
+    return d.continent !== activeContinent;
+  });
+  resetView();
+}
+
+function renderSidebar() {
+  const listEl = document.getElementById("country-list");
+  const filtered = getFilteredCountries();
+  document.getElementById("list-count").textContent = `${filtered.length} shown`;
+
+  listEl.innerHTML = "";
+  const frag = document.createDocumentFragment();
+  filtered.forEach(c => {
+    const div = document.createElement("div");
+    div.className = "country-item" + (lockedCountry && lockedCountry.id === c.id ? " active" : "");
+    div.innerHTML = `
+      <img src="${c.flag}" alt="${c.name}" loading="lazy" />
+      <div class="country-item-text">
+        <div class="country-item-name">${c.name}</div>
+        <div class="country-item-cap">${c.capital}</div>
+      </div>
+      ${c.tiny ? '<span class="tiny-badge">Pin</span>' : ''}
+    `;
+    div.addEventListener("click", () => {
+      if (appMode === "quiz") return; // prevent cheating during quiz
+      lockedCountry = c;
+      showCountryPreview(c);
+      zoomToPoint(c.lon, c.lat, c.tiny ? 7.5 : 4);
+      renderSidebar();
+    });
+    frag.appendChild(div);
+  });
+  listEl.appendChild(frag);
+}
+
+document.getElementById("search-input").addEventListener("input", e => {
+  searchQuery = e.target.value;
+  renderSidebar();
+});
+
+document.getElementById("toggle-micro").addEventListener("change", e => {
+  gMicro.style("display", e.target.checked ? null : "none");
+});
+
+document.querySelectorAll("#continent-bar .pill").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("#continent-bar .pill").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    activeContinent = btn.dataset.continent;
+    applyContinentFilter();
+    renderSidebar();
+    if (appMode === "quiz") nextQuizQuestion();
+  });
+});
+
+// --- Mode Switching ---
+document.getElementById("btn-explore").addEventListener("click", () => setMode("explore"));
+document.getElementById("btn-quiz").addEventListener("click", () => setMode("quiz"));
+
+function setMode(mode) {
+  appMode = mode;
+  document.getElementById("btn-explore").classList.toggle("active", mode === "explore");
+  document.getElementById("btn-quiz").classList.toggle("active", mode === "quiz");
+  document.getElementById("quiz-panel").classList.toggle("visible", mode === "quiz");
+  document.getElementById("sidebar").style.opacity = mode === "quiz" ? "0.35" : "1";
+  document.getElementById("sidebar").style.pointerEvents = mode === "quiz" ? "none" : "auto";
+
+  clearQuizVisuals();
+  lockedCountry = null;
+  hideCountryPreview();
+
+  if (mode === "quiz") {
+    nextQuizQuestion();
+  }
+}
+
+// --- Quiz Engine ---
+document.querySelectorAll(".quiz-type-btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".quiz-type-btn").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    quizType = btn.dataset.qtype;
+    nextQuizQuestion();
+  });
+});
+
+document.getElementById("btn-next-q").addEventListener("click", nextQuizQuestion);
+document.getElementById("btn-hint").addEventListener("click", () => {
+  if (!quizTarget || quizAnswered) return;
+  const fb = document.getElementById("quiz-feedback");
+  if (quizType === "country-map" || quizType === "flag-map") {
+    fb.style.color = "var(--warning)";
+    fb.textContent = `Hint: Located in ${quizTarget.continent} · Capital starts with "${quizTarget.capital[0]}"`;
+    zoomToPoint(quizTarget.lon, quizTarget.lat, 2.2);
+  } else {
+    fb.style.color = "var(--warning)";
+    fb.textContent = `Hint: Located in ${quizTarget.continent}`;
+    showCapitalPin(quizTarget, true);
+  }
+});
+
+function clearQuizVisuals() {
+  gLand.selectAll(".country-path").classed("quiz-correct", false).classed("quiz-wrong", false).classed("highlighted", false);
+  gMicro.selectAll(".micro-dot").classed("highlighted", false);
+  gPin.selectAll("*").remove();
+}
+
+function getQuizPool() {
+  const pool = COUNTRIES.filter(c => activeContinent === "All" || c.continent === activeContinent);
+  return pool.length >= 4 ? pool : COUNTRIES;
+}
+
+function nextQuizQuestion() {
+  clearQuizVisuals();
+  quizAnswered = false;
+  const pool = getQuizPool();
+  quizTarget = pool[Math.floor(Math.random() * pool.length)];
+
+  const promptBox = document.getElementById("quiz-prompt-box");
+  const optionsEl = document.getElementById("quiz-options");
+  const feedbackEl = document.getElementById("quiz-feedback");
+  optionsEl.innerHTML = "";
+  feedbackEl.textContent = "";
+
+  if (quizType === "country-map") {
+    promptBox.innerHTML = `
+      <div class="quiz-prompt-label">Click this country on the map</div>
+      <div class="quiz-prompt-main">${quizTarget.name}</div>
+    `;
+  } else if (quizType === "flag-map") {
+    promptBox.innerHTML = `
+      <div class="quiz-prompt-label">Click the country matching this flag</div>
+      <img class="quiz-prompt-flag" src="${quizTarget.flag}" alt="Quiz Flag" />
+    `;
+  } else if (quizType === "capital-mc") {
+    promptBox.innerHTML = `
+      <div class="quiz-prompt-label">Which country has this capital?</div>
+      <div class="quiz-prompt-main">★ ${quizTarget.capital}</div>
+    `;
+    showCapitalPin(quizTarget, true);
+    renderMultipleChoice(pool, "country");
+  } else if (quizType === "flag-mc") {
+    promptBox.innerHTML = `
+      <div class="quiz-prompt-label">Match this flag to its Country & Capital</div>
+      <img class="quiz-prompt-flag" src="${quizTarget.flag}" alt="Quiz Flag" />
+    `;
+    renderMultipleChoice(pool, "capital");
+  }
+}
+
+function renderMultipleChoice(pool, displayMode) {
+  const optionsEl = document.getElementById("quiz-options");
+  const choices = [quizTarget];
+  while (choices.length < 4) {
+    const cand = pool[Math.floor(Math.random() * pool.length)];
+    if (!choices.some(x => x.id === cand.id)) choices.push(cand);
+  }
+  choices.sort(() => Math.random() - 0.5);
+
+  choices.forEach(c => {
+    const btn = document.createElement("button");
+    btn.className = "quiz-opt-btn";
+    btn.dataset.id = c.id;
+    if (displayMode === "country") {
+      btn.innerHTML = `<img src="${c.flag}" alt="" /> <span>${c.name}</span>`;
+    } else {
+      btn.innerHTML = `<span>${c.name} — <span style="color:var(--muted)">${c.capital}</span></span>`;
+    }
+    btn.addEventListener("click", () => evaluateMCQuizAnswer(c, btn));
+    optionsEl.appendChild(btn);
+  });
+}
+
+function evaluateMapQuizAnswer(clicked) {
+  if (quizAnswered) return;
+  quizAnswered = true;
+  quizTotal++;
+
+  const isCorrect = clicked.id === quizTarget.id;
+  const fb = document.getElementById("quiz-feedback");
+
+  if (isCorrect) {
+    quizScore++;
+    quizStreak++;
+    fb.style.color = "var(--success)";
+    fb.textContent = `✓ Correct! ${quizTarget.name} — Capital: ${quizTarget.capital}`;
+  } else {
+    quizStreak = 0;
+    fb.style.color = "var(--danger)";
+    fb.textContent = `✗ You clicked ${clicked.name}. Correct: ${quizTarget.name} (${quizTarget.capital})`;
+    gLand.selectAll(".country-path").classed("quiz-wrong", d => String(d.id).padStart(3, "0") === clicked.id);
+  }
+
+  gLand.selectAll(".country-path").classed("quiz-correct", d => String(d.id).padStart(3, "0") === quizTarget.id);
+  showCapitalPin(quizTarget, false);
+  zoomToPoint(quizTarget.lon, quizTarget.lat, quizTarget.tiny ? 6 : 3.5);
+  updateQuizStats();
+}
+
+function evaluateMCQuizAnswer(chosen, btnEl) {
+  if (quizAnswered) return;
+  quizAnswered = true;
+  quizTotal++;
+
+  const isCorrect = chosen.id === quizTarget.id;
+  const fb = document.getElementById("quiz-feedback");
+
+  document.querySelectorAll(".quiz-opt-btn").forEach(b => {
+    b.disabled = true;
+    if (b.dataset.id === quizTarget.id) b.classList.add("correct");
+  });
+
+  if (isCorrect) {
+    quizScore++;
+    quizStreak++;
+    fb.style.color = "var(--success)";
+    fb.textContent = `✓ Correct! ${quizTarget.name} (${quizTarget.capital})`;
+  } else {
+    quizStreak = 0;
+    btnEl.classList.add("wrong");
+    fb.style.color = "var(--danger)";
+    fb.textContent = `✗ Correct answer: ${quizTarget.name} (${quizTarget.capital})`;
+  }
+
+  gLand.selectAll(".country-path").classed("quiz-correct", d => String(d.id).padStart(3, "0") === quizTarget.id);
+  showCapitalPin(quizTarget, false);
+  zoomToPoint(quizTarget.lon, quizTarget.lat, quizTarget.tiny ? 5 : 3);
+  updateQuizStats();
+}
+
+function updateQuizStats() {
+  document.getElementById("q-score").textContent = quizScore;
+  document.getElementById("q-total").textContent = quizTotal;
+  document.getElementById("q-streak").textContent = quizStreak;
+}
+
+// Responsive resize
+window.addEventListener("resize", () => {
+  width = stage.clientWidth;
+  height = stage.clientHeight;
+});
+</script>
+</body>
+</html>
